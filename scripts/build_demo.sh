@@ -18,6 +18,8 @@ gzip -9n -c data/processed/gistemp_grid3_meta.json | base64 -w0 > dist/gmeta_gz.
 gzip -9n -c data/processed/paleoclim_snapshots.json | base64 -w0 > dist/snap_gz.b64
 gzip -9n -c data/processed/paleocean_spatial.bin | base64 -w0 > dist/ocean_gz.b64
 gzip -9n -c data/processed/land_50m.json | base64 -w0 > dist/land_gz.b64
+gzip -9n -c data/processed/paleocean_precip_spatial.bin | base64 -w0 > dist/oprecip_gz.b64
+gzip -9n -c data/processed/paleocean_precip_meta.json | base64 -w0 > dist/oprecip_meta.b64
 
 awk 'FNR == 1 { f++ }
      f == 1 { d = d $0; next }
@@ -31,9 +33,11 @@ awk 'FNR == 1 { f++ }
      f == 9 { o = o $0; next }
      f == 10 { om = om $0; next }
      f == 11 { w = w $0; next }
-     { gsub(/__DATA__/, d); gsub(/__LAND_GZ__/, l); gsub(/__GRIDSPATIAL_GZ__/, g); gsub(/__GRIDMETA_GZ__/, gm); gsub(/__LR04__/, r); gsub(/__ZACHOS__/, z); gsub(/__SNAP_GZ__/, s); gsub(/__PALEOGEO__/, q); gsub(/__OCEANSPATIAL_GZ__/, o); gsub(/__OCEANMETA__/, om); gsub(/__SITES__/, w); print }' \
-    dist/data.json dist/land_gz.b64 dist/gspatial_gz.b64 dist/gmeta_gz.b64 data/processed/lr04.json data/processed/zachos.json dist/snap_gz.b64 data/processed/paleogeo.json dist/ocean_gz.b64 data/processed/paleocean_meta.json data/processed/drill_sites.json src/demo.template.html > dist/index.html
-rm dist/data.json dist/gspatial_gz.b64 dist/gmeta_gz.b64 dist/snap_gz.b64 dist/land_gz.b64 dist/ocean_gz.b64
+     f == 12 { op = op $0; next }
+     f == 13 { oq = oq $0; next }
+     { gsub(/__DATA__/, d); gsub(/__LAND_GZ__/, l); gsub(/__GRIDSPATIAL_GZ__/, g); gsub(/__GRIDMETA_GZ__/, gm); gsub(/__LR04__/, r); gsub(/__ZACHOS__/, z); gsub(/__SNAP_GZ__/, s); gsub(/__PALEOGEO__/, q); gsub(/__OCEANSPATIAL_GZ__/, o); gsub(/__OCEANMETA__/, om); gsub(/__OPRECIP_GZ__/, op); gsub(/__OPRECIPMETA__/, oq); gsub(/__SITES__/, w); print }' \
+    dist/data.json dist/land_gz.b64 dist/gspatial_gz.b64 dist/gmeta_gz.b64 data/processed/lr04.json data/processed/zachos.json dist/snap_gz.b64 data/processed/paleogeo.json dist/ocean_gz.b64 data/processed/paleocean_meta.json data/processed/drill_sites.json dist/oprecip_gz.b64 dist/oprecip_meta.b64 src/demo.template.html > dist/index.html
+rm dist/data.json dist/gspatial_gz.b64 dist/gmeta_gz.b64 dist/snap_gz.b64 dist/land_gz.b64 dist/ocean_gz.b64 dist/oprecip_gz.b64 dist/oprecip_meta.b64
 
 node scripts/minify_build.js dist/index.html
 echo "dist/index.html: $(wc -c < dist/index.html) bytes"

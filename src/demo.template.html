@@ -272,6 +272,8 @@
 <script>window.CA_SNAPGRID_GZ = "__SNAP_GZ__";</script>
 <script>window.CA_OCEAN_GZ = "__OCEANSPATIAL_GZ__";</script>
 <script>window.CA_OCEAN_META = __OCEANMETA__;</script>
+<script>window.CA_OCEANPRECIP_GZ = "__OPRECIP_GZ__";</script>
+<script>window.CA_OCEANPRECIP_META = "__OPRECIPMETA__";</script>
 <script>window.CA_PALEOGEO = __PALEOGEO__;</script>
 <script>window.CA_SITES = __SITES__;</script>
 <script type="module">
@@ -441,14 +443,16 @@ function unpackPgeo(bytes) {
   return out;
 }
 /* 大块数据 gzip 注入,浏览器原生解压(顶层 await,模块其余部分在解压完成后执行) */
-let CA_GRID_META = null, CA_GRID_SPATIAL = null, CA_SNAPGRID = null, CA_PALEOGEO = null, CA_LAND = null, CA_OCEAN_BYTES = null;
+let CA_GRID_META = null, CA_GRID_SPATIAL = null, CA_SNAPGRID = null, CA_PALEOGEO = null, CA_LAND = null, CA_OCEAN_BYTES = null, CA_PRECIP_BYTES = null, CA_PRECIP_META = null;
 try {
-  [CA_GRID_META, CA_GRID_SPATIAL, CA_SNAPGRID, CA_LAND, CA_OCEAN_BYTES] = await Promise.all([
+  [CA_GRID_META, CA_GRID_SPATIAL, CA_SNAPGRID, CA_LAND, CA_OCEAN_BYTES, CA_PRECIP_BYTES, CA_PRECIP_META] = await Promise.all([
     window.CA_GRID_META_GZ ? inflateJSON(window.CA_GRID_META_GZ) : Promise.resolve(null),
     window.CA_GRID_SPATIAL_GZ ? inflateBytes(window.CA_GRID_SPATIAL_GZ) : Promise.resolve(null),
     window.CA_SNAPGRID_GZ ? inflateJSON(window.CA_SNAPGRID_GZ) : Promise.resolve(null),
     window.CA_LAND_GZ ? inflateJSON(window.CA_LAND_GZ) : Promise.resolve(null),
-    window.CA_OCEAN_GZ ? inflateBytes(window.CA_OCEAN_GZ) : Promise.resolve(null)
+    window.CA_OCEAN_GZ ? inflateBytes(window.CA_OCEAN_GZ) : Promise.resolve(null),
+    window.CA_OCEANPRECIP_GZ ? inflateBytes(window.CA_OCEANPRECIP_GZ) : Promise.resolve(null),
+    window.CA_OCEANPRECIP_META ? inflateJSON(window.CA_OCEANPRECIP_META) : Promise.resolve(null)
   ]);
   if (window.CA_PALEOGEO) {
     const entries = Object.entries(window.CA_PALEOGEO.epochs);
@@ -643,7 +647,7 @@ function updateMap() {
   } else if (deepEpoch === "zachos" && pgeo !== "off" && PG) {
     readout.textContent = PG_LBL[pgeo] + " 古地理重建(Scotese & Wright 2018)· 6° 格点 · 陆地位置随板块运动变化";
   } else {
-    readout.textContent = geo.name + "(" + geo.age + ")· " + (snapMetric === "precip" ? "降水距平(%·相对现代)· PaleoClim 格点重建(陆地上色)" : "全球距平 " + geo.global + " · PaleoClim 格点重建(陆地上色)");
+    readout.textContent = geo.name + "(" + geo.age + ")· " + (snapMetric === "precip" ? "降水距平(%·相对现代)· 陆地 PaleoClim · 海洋 TraCE/CESM2/plioDA 按期" : "全球距平 " + geo.global + " · PaleoClim 格点重建(陆地上色)");
   }
   if (mode === "human") {
     document.getElementById("ca-year-val").textContent = year + " 年";
@@ -712,7 +716,9 @@ canvas.addEventListener("pointermove", ev => {
         const place = Math.abs(latC) + "°" + (latC >= 0 ? "N" : "S") + " " + Math.abs(lonC) + "°" + (lonC >= 0 ? "E" : "W");
         txt = s === -127 ? place + " · 无数据(或海面)"
           : (snapMetric === "precip"
-            ? place + " · 降水距平 " + (s >= 0 ? "+" : "") + Math.round(s * sgp.scale) + "%"
+            ? (sgp.landPrecip && sgp.landPrecip[gy * SG.nlon + gx] === 129
+              ? place + " · 降水距平 " + (s >= 0 ? "+" : "") + Math.round(s * sgp.scale) + "% · 海洋:" + (sgp.oceanSrc || "重建")
+              : place + " · 降水距平 " + (s >= 0 ? "+" : "") + Math.round(s * sgp.scale) + "% · 陆地 PaleoClim")
             : (sgp.landTemp && sgp.landTemp[gy * SG.nlon + gx] === 129
               ? place + " · 海温距平 " + fmt(s * sgp.scale) + "°C · " + (sgp.oceanSrc || "TraCE-21K-II")
               : place + " · PaleoClim 重建 " + fmt(s * sgp.scale) + "°C"));
@@ -1668,7 +1674,19 @@ const SG = CA_SNAPGRID ? {
       { mh: "holocene", lig: "lig", hs1: "hs1", ba: "ba", yds: "yds", eh: "eh", lh: "lh", mpwp: "pliocene" }[k] || k,
       {
         temp: { scale: p.temp.scale, values: tempVals, landTemp: landT, oceanSrc },
-        precip: { scale: p.precip.scale, values: decodeFrame(p.precip.values) }
+        precip: (() => {
+          const landP = decodeFrame(p.precip.values);
+          let vals = landP, src = null;
+          if (CA_PRECIP_META && CA_PRECIP_BYTES && CA_PRECIP_META.meta.order.includes(k)) {
+            const prNc = CA_PRECIP_META.meta.nlat * CA_PRECIP_META.meta.nlon;
+            const oc = CA_PRECIP_BYTES.subarray(CA_PRECIP_META.meta.order.indexOf(k) * prNc, (CA_PRECIP_META.meta.order.indexOf(k) + 1) * prNc);
+            const merged = new Uint8Array(landP.length);
+            for (let j = 0; j < merged.length; j++) merged[j] = landP[j] !== 129 ? landP[j] : oc[j];
+            vals = merged;
+            src = (CA_PRECIP_META.meta.keys[k] && CA_PRECIP_META.meta.keys[k].label) || null;
+          }
+          return { scale: p.precip.scale, values: vals, landPrecip: landP, oceanSrc: src };
+        })()
       }
     ];
   }))
