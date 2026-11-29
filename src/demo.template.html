@@ -1583,6 +1583,7 @@ function setChapter(n, opts) {
   else if (n === 4) {
     if (mode !== "geo") setMode("geo");
     setPgeo("off");
+    if (geoSnap !== "lh") setSnap("lh"); /* 第4章地图 = 前工业晚期:深时曲线的「现在」端点,保证切章时地图有响应 */
     if (chMem[4] && EPOCHS[chMem[4].epoch] && deepEpoch !== chMem[4].epoch) setEpoch(chMem[4].epoch, { noAutoPgeo: true });
   }
   showChapterBody(n);
