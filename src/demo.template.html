@@ -608,11 +608,9 @@ function paintCells() {
   if (cbKey !== lastCbKey) { lastCbKey = cbKey; updateColorbar(); }
 }
 
-let cellsQueued = false;
 function scheduleCells() {
-  if (cellsQueued) return;
-  cellsQueued = true;
-  requestAnimationFrame(() => { cellsQueued = false; paintCells(); });
+  /* 同步绘制:IAB 等按需出帧的环境里 rAF 会长期排队,地图滞留旧画面;paintCells 约 5-10ms,同步代价可接受 */
+  paintCells();
 }
 
 function updateColorbar() {
